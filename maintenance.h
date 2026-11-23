@@ -1,80 +1,56 @@
+// COSC 303 - Maintenance request data and class declarations.
 #ifndef MAINTENANCE_H
 #define MAINTENANCE_H
 
-#include <iostream>
 #include <queue>
 #include <string>
 #include <vector>
 
+using namespace std;
+
+// One repair request. The ID also records submission order.
 class Request {
 public:
     int id;
-    std::string location;
-    std::string problem;
-    int urgency;
+    string location;
+    string problem;
+    int urgency;                   // 1 = high, 2 = medium, 3 = low.
+    double remainingRepair = 8.0;   // Preserved if a worker is interrupted.
 };
 
-// priority_queue uses this rule to decide which request comes first.
+// Tell priority_queue which request should come after another request.
 class CompareRequests {
 public:
-    bool operator()(const Request &a, const Request &b) const {
-        if (a.urgency == b.urgency) {
-            return a.id > b.id;
-        }
-        return a.urgency > b.urgency;
-    }
+    bool operator()(const Request &a, const Request &b) const;
 };
 
+// This header declares the class. The function bodies are in maintenance.cpp.
 class Maintenance {
 private:
-    std::priority_queue<Request, std::vector<Request>, CompareRequests> requests;
+    // The vector stores the heap; CompareRequests supplies our ordering rule.
+    priority_queue<Request, vector<Request>, CompareRequests> requests;
     int nextId;
 
 public:
-    Maintenance() {
-        nextId = 1;
-    }
+    Maintenance();
 
-    void addRequest(std::string location, std::string problem, int urgency) {
-        if (location.empty() || problem.empty() || urgency < 1 || urgency > 3) {
-            std::cout << "Invalid request. Use a location, problem, and urgency 1-3."
-                      << std::endl;
-            return;
-        }
+    // Return whether a new request was accepted.
+    bool addRequest(string location, string problem, int urgency);
 
-        Request request;
-        request.id = nextId;
-        request.location = location;
-        request.problem = problem;
-        request.urgency = urgency;
-        requests.push(request);
-        nextId++;
+    // Read requests without changing the real queue.
+    bool getNextRequest(Request &request) const;
+    vector<Request> getPendingRequests() const;
 
-        std::cout << "Added request #" << request.id << std::endl;
-    }
+    // Transfer requests between the waiting queue and workers.
+    bool takeRequest(int id, Request &result);
+    void returnRequest(const Request &request);
 
-    void showNext() const {
-        if (requests.empty()) {
-            std::cout << "No pending requests." << std::endl;
-            return;
-        }
+    // Clear everything for a new session.
+    void clear();
 
-        Request request = requests.top();
-        std::cout << "Request #" << request.id << std::endl;
-        std::cout << "Location: " << request.location << std::endl;
-        std::cout << "Problem: " << request.problem << std::endl;
-        std::cout << "Urgency: " << request.urgency << std::endl;
-    }
-
-    void completeNext() {
-        if (requests.empty()) {
-            std::cout << "No pending requests." << std::endl;
-            return;
-        }
-
-        std::cout << "Completed request #" << requests.top().id << std::endl;
-        requests.pop();
-    }
+    // Original terminal helpers, kept separate from the graphical interface.
+    void showNext() const;
+    void completeNext();
 };
 
 #endif
