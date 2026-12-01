@@ -1,4 +1,4 @@
-// COSC 303 - Window controls and colored maintenance-worker animation.
+// Declare the app window and its controls.
 #ifndef MAINWINDOW_H
 #define MAINWINDOW_H
 
@@ -8,7 +8,7 @@
 
 using namespace std;
 
-// Forward declarations are enough because this header stores pointers to Qt objects.
+// Name the Qt classes used by the pointers below.
 class QComboBox;
 class QLineEdit;
 class QLabel;
@@ -24,7 +24,7 @@ class QTimer;
 
 class MainWindow : public QMainWindow {
 private:
-    // Declare these before Simulation because it holds references to both objects.
+    // Create the graph and queue before the simulation that uses them.
     Maintenance maintenance;
     HotelGraph hotel;
     Simulation simulation;
@@ -50,7 +50,7 @@ private:
     QGraphicsScene *mapScene;
     QGraphicsView *mapView;
 
-    // Drawing data is separate from the graph. Coordinates never affect BFS.
+    // Store drawing positions and shapes. These do not decide BFS routes.
     map<string, QPointF> positions;
     map<string, QPushButton *> locationButtons;
     map<pair<string, string>, QGraphicsLineItem *> connectionLines;
@@ -65,7 +65,7 @@ private:
     void cancelRequest();
     void toggleConnection();
     void resetSimulation();
-    // Redraw moving workers every frame, but refresh the table less often.
+    // Update the display; update the request table only when needed.
     void refreshSimulation(bool updateTable = true);
     void showMessage(const QString &text, bool error = false);
 

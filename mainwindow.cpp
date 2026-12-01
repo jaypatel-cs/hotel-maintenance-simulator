@@ -1,4 +1,4 @@
-// COSC 303 - Desktop controls, worker markers, colored routes, and activity log.
+// Build the interface and display the running simulation.
 #include "mainwindow.h"
 #include <QApplication>
 #include <QAbstractItemView>
@@ -30,7 +30,7 @@
 
 using namespace std;
 
-// The window and scheduler share one graph and one queue, not independent copies.
+// Set up the hotel, controls, map, and update timer.
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent), simulation(hotel, maintenance) {
     setupHotel();
@@ -42,8 +42,7 @@ MainWindow::MainWindow(QWidget *parent)
     resize(1220, 960);
     setMinimumSize(1000, 760);
 
-    // One timer drives both workers. Each callback advances 0.05 simulated seconds at 1x.
-    // Using a timer keeps the window responsive; we never sleep inside a button handler.
+    // Update both workers every 50 milliseconds without blocking clicks.
     timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, [this]() {
         if (paused) return;
@@ -54,9 +53,9 @@ MainWindow::MainWindow(QWidget *parent)
     timer->start(50);
 }
 
-// Locations are graph vertices. Hallways, stairs, and elevators are undirected edges.
+// Create hotel locations and two-way connections.
 void MainWindow::setupHotel() {
-    // Same layout as the terminal version.
+    // Use the same layout as the terminal version.
     for (const string &name : vector<string>{
          "Lobby", "Maintenance Office", "Hallway 1", "Room 101", "Room 102",
          "Room 103", "Stairs 1", "Elevator 1", "Hallway 2", "Room 201",
@@ -73,13 +72,13 @@ void MainWindow::setupHotel() {
          "Room 201", "Room 202", "Room 203", "Stairs 2", "Elevator 2"}) {
         hotel.addConnection("Hallway 2", name);
     }
-    // These are the two links between floors. Closing both separates the floors.
+    // Closing both floor links separates the two floors.
     hotel.addConnection("Stairs 1", "Stairs 2");
     hotel.addConnection("Elevator 1", "Elevator 2");
 }
 
 
-// Qt owns the widgets placed in this window and frees them when the window is destroyed.
+// Create the controls and layouts. Qt cleans up the controls it owns.
 void MainWindow::buildWindow() {
     QWidget *page = new QWidget(this);
     QScrollArea *scroll = new QScrollArea(this);
@@ -107,7 +106,7 @@ void MainWindow::buildWindow() {
     speedInput->addItem("1x speed", 1.0);
     speedInput->addItem("2x speed", 2.0);
     speedInput->addItem("4x speed", 4.0);
-        QPushButton *demoButton = new QPushButton("Add two random requests");
+    QPushButton *demoButton = new QPushButton("Add two random requests");
     demoButton->setObjectName("demoButton");
     QPushButton *resetButton = new QPushButton("Reset simulation");
     controls->addWidget(pauseButton);
@@ -118,7 +117,7 @@ void MainWindow::buildWindow() {
     controls->addWidget(resetButton);
     layout->addLayout(controls);
 
-    // Each label uses the same color as that worker's marker and route.
+    // Match each label to its worker color.
     QHBoxLayout *crew = new QHBoxLayout;
     for (int i = 0; i < 2; i++) {
         workerLabels[i] = new QLabel;
@@ -150,7 +149,7 @@ void MainWindow::buildWindow() {
     problemInput->setMaxLength(200);
     urgencyInput = new QComboBox;
     urgencyInput->setObjectName("urgencyInput");
-    // The numeric data is separate from the visible text. Index zero selects High.
+    // Store urgency numbers separately from their labels. Select High first.
     urgencyInput->addItem("1 - High", 1);
     urgencyInput->addItem("2 - Medium", 2);
     urgencyInput->addItem("3 - Low", 3);
@@ -194,7 +193,7 @@ void MainWindow::buildWindow() {
     connectionInput->setObjectName("connectionInput");
     for (const auto &entry : hotel.getLocations()) {
         for (const string &neighbor : entry.second) {
-            // Each undirected edge is listed twice. Add only one of those copies.
+            // List each two-way connection only once.
             if (entry.first < neighbor) {
                 QStringList endpoints = {QString::fromStdString(entry.first),
                                          QString::fromStdString(neighbor)};
@@ -208,26 +207,17 @@ void MainWindow::buildWindow() {
     closures->addWidget(connectionButton);
     layout->addLayout(closures);
 
-    // Enter an ID from either the waiting table or a worker's assignment.
+    // Enter an ID to cancel a waiting or assigned request.
     QHBoxLayout *cancelRow = new QHBoxLayout;
     cancelRow->addWidget(new QLabel("Remove request ID:"));
-
     cancelInput = new QLineEdit;
     cancelInput->setObjectName("cancelInput");
     cancelInput->setPlaceholderText("Enter the request ID");
     cancelRow->addWidget(cancelInput);
-
     QPushButton *cancelButton = new QPushButton("Remove request");
     cancelButton->setObjectName("cancelButton");
     cancelRow->addWidget(cancelButton);
-
     layout->addLayout(cancelRow);
-
-    // Clicking Remove or pressing Return runs the same removal function.
-    connect(cancelButton, &QPushButton::clicked,
-            this, &MainWindow::cancelRequest);
-    connect(cancelInput, &QLineEdit::returnPressed,
-            this, &MainWindow::cancelRequest);
 
     layout->addWidget(new QLabel("Waiting requests: urgency first, then earlier ID. Assigned work appears in the crew panels."));
     requestTable = new QTableWidget(0, 5);
@@ -248,9 +238,10 @@ void MainWindow::buildWindow() {
     layout->addWidget(activity);
     statusBar()->showMessage("1x: 1.8 seconds per connection, 8 seconds per repair. Shared paths use separate colored lanes.");
 
-    // connect() tells Qt which function to call after a click or field change.
-    // [this] lets a short callback access this window's member variables.
+    // Connect user actions to functions. [this] lets a callback use this window.
     connect(addButton, &QPushButton::clicked, this, &MainWindow::addRequest);
+    connect(cancelButton, &QPushButton::clicked, this, &MainWindow::cancelRequest);
+    connect(cancelInput, &QLineEdit::returnPressed, this, &MainWindow::cancelRequest);
     connect(problemInput, &QLineEdit::returnPressed, this, &MainWindow::addRequest);
     connect(locationInput, &QComboBox::currentTextChanged, this, &MainWindow::selectLocation);
     connect(connectionButton, &QPushButton::clicked, this, &MainWindow::toggleConnection);
@@ -281,9 +272,9 @@ void MainWindow::buildWindow() {
         "QHeaderView::section { background:#20364a;color:white;padding:6px; }");
 }
 
-// Coordinates only control the picture; graph edges determine actual routes.
+// Draw the hotel, worker markers, and colored routes.
 void MainWindow::buildMap() {
-    // Coordinates only control the drawing. Connections still come from graph.h.
+    // Positions affect the picture only; the graph decides the routes.
     positions = {
         {"Maintenance Office", QPointF(8, 142)}, {"Lobby", QPointF(155, 142)},
         {"Room 101", QPointF(320, 65)}, {"Room 102", QPointF(460, 65)},
@@ -302,10 +293,9 @@ void MainWindow::buildMap() {
     floor2->setPos(8, 264);
     for (const auto &entry : hotel.getLocations()) {
         for (const string &neighbor : entry.second) {
-            // Each undirected edge appears twice in the adjacency list.
-            // Draw only the alphabetically ordered version to avoid overlapping duplicates.
+            // Draw each two-way connection once.
             if (entry.first < neighbor) {
-                // Buttons are 124 by 40 pixels. Adding (62, 20) connects their centers.
+                // Connect the centers of the location buttons.
                 QPointF first = positions.at(entry.first) + QPointF(62, 20);
                 QPointF second = positions.at(neighbor) + QPointF(62, 20);
                 connectionLines[make_pair(entry.first, neighbor)] =
@@ -318,17 +308,16 @@ void MainWindow::buildMap() {
         QPushButton *button = new QPushButton(name);
         button->setFixedSize(124, 40);
         button->setAccessibleName("Hotel location " + name);
-        // A proxy lets a normal Qt button live inside the graphics scene.
+        // Place a clickable button inside the map.
         QGraphicsProxyWidget *item = mapScene->addWidget(button);
         item->setPos(positions.at(entry.first));
         item->setZValue(1);
         locationButtons[entry.first] = button;
-        // Capture name by value so each callback remembers its own location after the loop.
+        // Keep a separate copy of name for each button.
         connect(button, &QPushButton::clicked, this, [this, name]() { selectLocation(name); });
     }
 
-    // Draw colored routes above gray edges but below location buttons.
-    // Numbered markers sit above everything so their positions remain easy to see.
+    // Keep routes below the buttons and worker markers above them.
     for (int i = 0; i < 2; i++) {
         QColor color(i == 0 ? "#d83b3b" : "#2067d6");
         workerRoutes[i] = mapScene->addPath(QPainterPath(), QPen(color, 4));
@@ -344,11 +333,11 @@ void MainWindow::buildMap() {
 }
 
 
-// Map clicks and dropdown changes both select the location used by the form.
+// Select a location and show its connections.
 void MainWindow::selectLocation(const QString &name) {
     string location = name.toStdString();
     if (!hotel.hasLocation(location)) return;
-    // Setting the dropdown emits its changed signal. This check stops a repeat loop.
+    // Change the dropdown only if needed to avoid repeated updates.
     if (locationInput->currentText() != name) locationInput->setCurrentText(name);
     QStringList neighbors;
     for (const string &neighbor : hotel.getLocations().at(location)) {
@@ -364,12 +353,13 @@ void MainWindow::selectLocation(const QString &name) {
     }
 }
 
+// Show feedback in green, or an error in red.
 void MainWindow::showMessage(const QString &text, bool error) {
     message->setText(text);
     message->setStyleSheet(error ? "color:#ad2525;" : "color:#226447;");
 }
 
-// The scheduler assigns accepted requests automatically; there is no manual Complete button.
+// Validate the form, add the request, and ask the simulation to assign work.
 void MainWindow::addRequest() {
     QString problem = problemInput->text().trimmed();
     string location = locationInput->currentText().toStdString();
@@ -387,8 +377,28 @@ void MainWindow::addRequest() {
     showMessage("Request added. Available workers are assigned before any interruption.");
 }
 
+// Check the entered ID and ask the simulation to cancel that request.
+void MainWindow::cancelRequest() {
+    bool valid;
+    int id = cancelInput->text().trimmed().toInt(&valid);
+    if (!valid || id <= 0) {
+        showMessage("Enter a valid positive request ID.", true);
+        return;
+    }
+
+    if (!simulation.cancelRequest(id)) {
+        showMessage("No waiting or active request has that ID.", true);
+        return;
+    }
+
+    cancelInput->clear();
+    refreshSimulation();
+    showMessage("Removed request #" + QString::number(id) + ".");
+}
+
+// Open or close a connection and update worker assignments.
 void MainWindow::toggleConnection() {
-    // Endpoints are stored as data, so there is no need to parse the visible label.
+    // Read the two location names stored in the dropdown.
     QStringList endpoints = connectionInput->currentData().toStringList();
     if (endpoints.size() != 2) return;
     string first = endpoints[0].toStdString();
@@ -402,8 +412,9 @@ void MainWindow::toggleConnection() {
                 ". Workers already crossing finish that connection first.");
 }
 
+// Clear the current session and reopen all connections.
 void MainWindow::resetSimulation() {
-    // Replace the graph contents in place, preserving Simulation's reference to it.
+    // Rebuild the hotel in the same object so the simulation keeps using it.
     hotel = HotelGraph();
     setupHotel();
     simulation.reset();
@@ -415,93 +426,56 @@ void MainWindow::resetSimulation() {
     showMessage("Reset complete. Requests, repair progress, closures, and counts were cleared.");
 }
 
-// Generate two requests using any location in the hotel.
-// The problem determines urgency instead of choosing urgency separately.
+// Add two random requests with problems and urgency suited to their locations.
 void MainWindow::loadDemoRequests() {
-    // static creates this once and keeps it available between button clicks.
+    // Keep one random generator for all button clicks.
     static mt19937 generator(random_device{}());
 
     vector<string> locations;
     for (const auto &entry : hotel.getLocations()) {
         locations.push_back(entry.first);
     }
-
     if (locations.empty()) return;
 
-    uniform_int_distribution<int> chooseLocation(
-        0, static_cast<int>(locations.size()) - 1
-    );
-
+    uniform_int_distribution<int> chooseLocation(0, static_cast<int>(locations.size()) - 1);
     QStringList generated;
-
     for (int i = 0; i < 2; i++) {
         string location = locations[chooseLocation(generator)];
-
-        // Each pair contains a problem and its urgency.
-        // 1 = high, 2 = medium, 3 = low.
+        // Store each problem with its urgency: 1 high, 2 medium, 3 low.
         vector<pair<string, int>> problems;
-
         if (location.find("Room ") == 0) {
-            problems = {
-                {"Water leak", 1},
-                {"AC not cooling", 2},
-                {"Burned-out lamp bulb", 3}
-            };
+            problems = {{"Water leak", 1}, {"AC not cooling", 2}, {"Burned-out lamp bulb", 3}};
         } else if (location.find("Elevator ") == 0) {
-            problems = {
-                {"Elevator not working", 1},
-                {"Incorrect floor indicator", 2},
-                {"Cabin light flickering", 3}
-            };
+            problems = {{"Elevator not working", 1}, {"Incorrect floor indicator", 2},
+                        {"Cabin light flickering", 3}};
         } else if (location.find("Stairs ") == 0) {
-            problems = {
-                {"Broken handrail", 1},
-                {"Door closer not working", 2},
-                {"Light bulb needs replacing", 3}
-            };
+            problems = {{"Broken handrail", 1}, {"Door closer not working", 2},
+                        {"Light bulb needs replacing", 3}};
         } else if (location.find("Hallway ") == 0) {
-            problems = {
-                {"Exposed electrical wiring", 1},
-                {"Thermostat not working", 2},
-                {"Flickering light", 3}
-            };
+            problems = {{"Exposed electrical wiring", 1}, {"Thermostat not working", 2},
+                        {"Flickering light", 3}};
         } else if (location == "Lobby") {
-            problems = {
-                {"Water leak creating a slip hazard", 1},
-                {"Entrance door not closing", 2},
-                {"Light bulb needs replacing", 3}
-            };
+            problems = {{"Water leak creating a slip hazard", 1}, {"Entrance door not closing", 2},
+                        {"Light bulb needs replacing", 3}};
         } else {
-            // The remaining location is Maintenance Office.
-            problems = {
-                {"Electrical outlet sparking", 1},
-                {"Office AC not working", 2},
-                {"Broken cabinet handle", 3}
-            };
+            // Use office problems for Maintenance Office.
+            problems = {{"Electrical outlet sparking", 1}, {"Office AC not working", 2},
+                        {"Broken cabinet handle", 3}};
         }
 
-        uniform_int_distribution<int> chooseProblem(
-            0, static_cast<int>(problems.size()) - 1
-        );
-
+        uniform_int_distribution<int> chooseProblem(0, static_cast<int>(problems.size()) - 1);
         const pair<string, int> &problem = problems[chooseProblem(generator)];
         maintenance.addRequest(location, problem.first, problem.second);
-
-        // Show which problems were generated, including their urgency.
-        generated.append(
-            QString::fromStdString(location + ": " + problem.first) +
-            " (urgency " + QString::number(problem.second) + ")"
-        );
+        generated.append(QString::fromStdString(location + ": " + problem.first) +
+                         " (urgency " + QString::number(problem.second) + ")");
     }
-
-    // Add both before scheduling so they are considered together.
+    // Add both requests before deciding who gets them.
     simulation.schedule();
     refreshSimulation();
     showMessage(generated.join("\n"));
 }
 
-// Move the marker between the centers of its current connection's endpoints.
-// travelProgress is between 0 and 1, so this is a smooth position along the line.
+// Update worker positions, routes, labels, request table, and activity log.
 void MainWindow::refreshSimulation(bool updateTable) {
     const vector<Worker> &workers = simulation.getWorkers();
     vector<Request> pending = maintenance.getPendingRequests();
@@ -528,11 +502,12 @@ void MainWindow::refreshSimulation(bool updateTable) {
         }
         workerLabels[i]->setText(label);
 
-        // Slightly offset red and blue lanes so two workers on one edge remain visible.
+        // Offset red and blue paths so both stay visible on shared connections.
         QPointF offset(0, i == 0 ? -9 : 9);
         QPointF point = positions.at(worker.location) + QPointF(62, 20);
         if (!worker.nextLocation.empty()) {
             QPointF destination = positions.at(worker.nextLocation) + QPointF(62, 20);
+            // Place the marker partway along the connection (0 = start, 1 = end).
             point += (destination - point) * worker.travelProgress;
         }
         workerMarkers[i]->setPos(point + offset);
@@ -570,7 +545,7 @@ void MainWindow::refreshSimulation(bool updateTable) {
             }
         }
     }
-    // Only replace log text when an event was added, so the log does not flicker each frame.
+    // Update the log only when its contents change to prevent flickering.
     QStringList lines;
     for (const string &event : simulation.getEvents()) lines.append(QString::fromStdString(event));
     QString text = lines.join("\n");
@@ -578,24 +553,4 @@ void MainWindow::refreshSimulation(bool updateTable) {
         activity->setPlainText(text);
         activity->moveCursor(QTextCursor::End);
     }
-}
-
-// Check the entered ID, then remove the matching waiting or assigned request.
-void MainWindow::cancelRequest() {
-    bool valid;
-    int id = cancelInput->text().trimmed().toInt(&valid);
-
-    if (!valid || id <= 0) {
-        showMessage("Enter a valid positive request ID.", true);
-        return;
-    }
-
-    if (!simulation.cancelRequest(id)) {
-        showMessage("No waiting or active request has that ID.", true);
-        return;
-    }
-
-    cancelInput->clear();
-    refreshSimulation();
-    showMessage("Removed request #" + QString::number(id) + ".");
 }

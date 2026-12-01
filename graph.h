@@ -1,4 +1,4 @@
-// COSC 303 - Hotel graph data and function declarations.
+// Declare hotel locations, connections, and routing functions.
 #ifndef GRAPH_H
 #define GRAPH_H
 
@@ -11,36 +11,36 @@
 
 using namespace std;
 
-// This header describes the class. Function implementations are in graph.cpp.
+// Declare graph functions; their code is in graph.cpp.
 class HotelGraph {
 private:
-    // Adjacency list: each location name maps to its direct neighbors.
+    // Store each location and its directly connected neighbors.
     map<string, vector<string>> locations;
 
-    // Closed edges remain in the graph. This set records which ones BFS should skip.
+    // Remember closed connections so BFS can skip them.
     set<pair<string, string>> closedConnections;
 
-    // Treat A-to-B and B-to-A as the same undirected edge.
+    // Use one key for both directions of a connection.
     pair<string, string> connectionKey(string first, string second) const;
 
 public:
-    // Read the graph without changing it. const references avoid unnecessary copies.
+    // Let other classes read locations without changing or copying the graph.
     bool hasLocation(const string &name) const;
     const map<string, vector<string>> &getLocations() const;
     bool hasConnection(const string &first, const string &second) const;
 
-    // Create vertices and undirected connections between existing vertices.
+    // Add locations and two-way connections.
     void addLocation(string name);
     void addConnection(string first, string second);
 
-    // Check, close, or reopen a connection in both directions.
+    // Check whether a connection exists, is open, or should be opened or closed.
     bool isConnectionOpen(const string &first, const string &second) const;
     bool setConnectionOpen(string first, string second, bool open);
 
-    // Find the fewest-edge route using BFS. An empty result means no route exists.
+    // Return the BFS route with the fewest connections, or an empty list if blocked.
     vector<string> shortestPath(string start, string destination) const;
 
-    // Original terminal helper for inspecting locations and their connections.
+    // Print locations and connections for the terminal version.
     void showLocations() const;
 };
 

@@ -1,31 +1,28 @@
-// COSC 303 - Maintenance queue function implementations.
-// Include the header so these definitions match the declarations used by other files.
+// Manage waiting maintenance requests.
 #include "maintenance.h"
 #include <iostream>
 
 using namespace std;
 
-// Lower urgency numbers come first. Earlier IDs break ties.
+// Put smaller urgency numbers first; use earlier IDs to break ties.
 bool CompareRequests::operator()(const Request &a, const Request &b) const {
-    // If urgency ties, the smaller ID belongs to the earlier submission.
+    // True means a should come after b.
     if (a.urgency == b.urgency) {
         return a.id > b.id;
     }
 
-    // A smaller urgency number represents a more urgent problem.
+    // Smaller urgency numbers have higher priority.
     return a.urgency > b.urgency;
 }
 
-// IDs begin at 1 and increase only when a new request is accepted.
+// Start request IDs at 1.
 Maintenance::Maintenance() {
     nextId = 1;
 }
 
-// Validate the fields, create a request, and let the heap place it in priority order.
+// Check the input, assign an ID, and add the request to the queue.
 bool Maintenance::addRequest(string location, string problem, int urgency) {
-    // find_first_not_of looks for a character that is not whitespace.
-    // npos means none was found, so the field is blank even if it contains spaces.
-    // The window separately checks whether this location exists in the hotel graph.
+    // Reject blank fields and urgency outside 1-3. The window checks location names.
     if (location.find_first_not_of(" \t\r\n") == string::npos ||
         problem.find_first_not_of(" \t\r\n") == string::npos || urgency < 1 || urgency > 3) {
         return false;
@@ -37,25 +34,25 @@ bool Maintenance::addRequest(string location, string problem, int urgency) {
     request.problem = problem;
     request.urgency = urgency;
 
-    // The heap puts this request in the right place using CompareRequests.
+    // Add the request using our priority rule.
     requests.push(request);
     nextId++;
 
     return true;
 }
 
-// Read the next request without removing it. Return false if the queue is empty.
+// Copy the next request into request; return false if the queue is empty.
 bool Maintenance::getNextRequest(Request &request) const {
     if (requests.empty()) {
         return false;
     }
 
-    // top() reads the highest-priority item; it does not remove it.
+    // Read the top request without removing it.
     request = requests.top();
     return true;
 }
 
-// Pop a copy to get display order while keeping all real requests in the queue.
+// Return requests in priority order by emptying a copy of the queue.
 vector<Request> Maintenance::getPendingRequests() const {
     priority_queue<Request, vector<Request>, CompareRequests> copy = requests;
     vector<Request> pending;
@@ -68,7 +65,7 @@ vector<Request> Maintenance::getPendingRequests() const {
     return pending;
 }
 
-// Remove a particular ID. Keep all other requests and rebuild their heap.
+// Remove the requested ID, save it in result, and put the other requests back.
 bool Maintenance::takeRequest(int id, Request &result) {
     vector<Request> keep;
     bool found = false;
@@ -86,18 +83,18 @@ bool Maintenance::takeRequest(int id, Request &result) {
     return found;
 }
 
-// Resume paused work with its original ID and remaining repair time.
+// Put interrupted work back without changing its ID or repair progress.
 void Maintenance::returnRequest(const Request &request) {
     requests.push(request);
 }
 
-// Reset the queue and ID counter when the user starts a new simulation session.
+// Empty the queue and restart IDs at 1.
 void Maintenance::clear() {
     while (!requests.empty()) requests.pop();
     nextId = 1;
 }
 
-// Original terminal helper for printing a request without changing the queue.
+// Print the next request without removing it (terminal version).
 void Maintenance::showNext() const {
     if (requests.empty()) {
         cout << "No pending requests." << endl;
@@ -112,13 +109,13 @@ void Maintenance::showNext() const {
     cout << "Urgency: " << request.urgency << endl;
 }
 
-// Original queue helper. The worker simulation tracks its own assigned-job completions.
+// Remove the top request (terminal version). The simulation completes worker jobs separately.
 void Maintenance::completeNext() {
     if (requests.empty()) {
         cout << "No pending requests." << endl;
         return;
     }
 
-    // pop() removes the current top and restores the heap ordering.
+    // Remove the top request and restore the queue order.
     requests.pop();
 }

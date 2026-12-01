@@ -1,4 +1,4 @@
-// COSC 303 - Worker simulation function implementations.
+// Assign requests and update workers as simulated time passes.
 #include "simulation.h"
 #include <algorithm>
 #include <cmath>
@@ -6,31 +6,31 @@
 
 using namespace std;
 
-// Add a timestamped message and keep only the latest 100 events.
+// Add a message with its time; keep the latest 100 messages.
 void Simulation::log(const string &text) {
     ostringstream line;
     line << "[" << static_cast<int>(elapsed) << "s] " << text;
     events.push_back(line.str());
-    // Keep the activity log from growing forever during long sessions.
+    // Remove the oldest message if the log is full.
     if (events.size() > 100) events.erase(events.begin());
 }
 
-// Array indices start at zero, but worker names shown to the user start at one.
+// Convert worker index 0 or 1 into the label Worker 1 or Worker 2.
 string Simulation::workerName(int index) const {
     return "Worker " + to_string(index + 1);
 }
 
-// A worker already crossing an edge must finish it before choosing a new route.
+// Plan from the next location if the worker is already crossing a connection.
 string Simulation::routingStart(const Worker &worker) const {
     return worker.nextLocation.empty() ? worker.location : worker.nextLocation;
 }
 
-// An empty BFS result means this worker cannot currently reach the request.
+// Use BFS to check whether this worker can reach the request.
 bool Simulation::canReach(const Worker &worker, const Request &request) const {
     return !hotel.shortestPath(routingStart(worker), request.location).empty();
 }
 
-// Give an already-removed waiting request to its worker and record the assignment.
+// Give a request to a worker and record the assignment.
 void Simulation::assign(int index, const Request &request) {
     Worker &worker = workers[index];
     worker.busy = true;
@@ -39,7 +39,7 @@ void Simulation::assign(int index, const Request &request) {
         " at " + request.location + ".");
 }
 
-// Advance one worker: finish a crossing, return to the office, repair, or start traveling.
+// Move one worker, repair its job, or send it back to the office.
 void Simulation::stepWorker(int index, double seconds) {
     Worker &worker = workers[index];
     if (!worker.nextLocation.empty()) {
@@ -52,20 +52,19 @@ void Simulation::stepWorker(int index, double seconds) {
         return;
     }
     if (!worker.busy) {
-        // With no assigned job, head back to the office using the open connections.
-        // The scheduler can still assign new work before the next movement step.
+        // Return to the office when no job is assigned. New work can interrupt the trip.
         if (worker.location == "Maintenance Office") return;
         vector<string> path = hotel.shortestPath(worker.location, "Maintenance Office");
         if (path.size() >= 2) {
             worker.nextLocation = path[1];
             worker.travelProgress = min(1.0, seconds / travelSeconds);
         }
-        // If closures block the office, wait here and try again on the next tick.
+        // Wait if the office is unreachable; try again on the next update.
         return;
     }
 
     if (worker.location == worker.request.location) {
-        // Only repair time is saved. Traveling to resumed work still takes time.
+        // Reduce repair time. Interrupted jobs keep their remaining repair time.
         worker.request.remainingRepair = max(0.0, worker.request.remainingRepair - seconds);
         if (worker.request.remainingRepair <= 0.000001) {
             log(workerName(index) + " completed request #" + to_string(worker.request.id) + ".");
@@ -75,7 +74,7 @@ void Simulation::stepWorker(int index, double seconds) {
         return;
     }
 
-    // Recompute at each location so later closures affect the next edge taken.
+    // Find the next step again so workers respond to closures.
     vector<string> path = hotel.shortestPath(worker.location, worker.request.location);
     if (path.size() >= 2) {
         worker.nextLocation = path[1];
@@ -83,30 +82,29 @@ void Simulation::stepWorker(int index, double seconds) {
     }
 }
 
-// Keep references to the same graph and waiting queue that the window uses.
+// Share the window's graph and queue and create two workers.
 Simulation::Simulation(HotelGraph &graph, Maintenance &queue) : hotel(graph), maintenance(queue) {
     workers.resize(2);
 }
 
-// Let the window read worker positions without copying or changing them.
+// Return worker data without copying or changing it.
 const vector<Worker> &Simulation::getWorkers() const { return workers; }
 
-// Give the window a read-only view of the activity log.
+// Return the activity log without copying or changing it.
 const vector<string> &Simulation::getEvents() const { return events; }
 
-// Count only completed repairs, not canceled requests or trips to the office.
+// Return the number of finished repairs; canceled jobs do not count.
 int Simulation::getCompleted() const { return completed; }
 
-// Report how many assignments were paused for more urgent work.
+// Return the number of interruptions for more urgent work.
 int Simulation::getInterruptions() const { return interruptions; }
 
-// Return simulated time rather than the computer's wall-clock time.
+// Return how much simulated time has passed.
 double Simulation::getElapsed() const { return elapsed; }
 
-// Consider waiting requests by urgency and ID, using available workers before interruptions.
+// Assign waiting requests in priority order; use free workers before interrupting jobs.
 void Simulation::schedule() {
-    // If closures strand assigned work at a vertex, return it to the waiting queue.
-    // A worker on the other side of the closure may still be able to handle it.
+    // Put blocked jobs back in the queue so another worker may handle them.
     for (int i = 0; i < static_cast<int>(workers.size()); i++) {
         Worker &worker = workers[i];
         if (worker.busy && worker.nextLocation.empty() && !canReach(worker, worker.request)) {
@@ -120,7 +118,7 @@ void Simulation::schedule() {
     vector<Request> pending = maintenance.getPendingRequests();
     for (const Request &candidate : pending) {
         int selected = -1;
-        // Always try an available, reachable worker BEFORE interrupting anybody.
+        // Try a free worker who can reach the request first.
         for (int i = 0; i < static_cast<int>(workers.size()); i++) {
             if (!workers[i].busy && canReach(workers[i], candidate)) {
                 selected = i;
@@ -130,10 +128,10 @@ void Simulation::schedule() {
         if (selected == -1) {
             for (int i = 0; i < static_cast<int>(workers.size()); i++) {
                 const Worker &worker = workers[i];
-                // Equal-priority work never interrupts an existing assignment.
+                // Interrupt only for a strictly more urgent request.
                 if (!worker.busy || candidate.urgency >= worker.request.urgency ||
                     !canReach(worker, candidate)) continue;
-                // Larger urgency is less important. Among ties, interrupt the later ID.
+                // Choose the least urgent active job; break ties using the later ID.
                 if (selected == -1 || worker.request.urgency > workers[selected].request.urgency ||
                     (worker.request.urgency == workers[selected].request.urgency &&
                      worker.request.id > workers[selected].request.id)) {
@@ -141,7 +139,7 @@ void Simulation::schedule() {
                 }
             }
         }
-        if (selected == -1) continue; // Leave an unassignable request pending.
+        if (selected == -1) continue; // Keep waiting if no worker can take it.
         Request assigned;
         if (!maintenance.takeRequest(candidate.id, assigned)) continue;
         Worker &worker = workers[selected];
@@ -155,8 +153,8 @@ void Simulation::schedule() {
     }
 }
 
-// Break time into small steps so movement and repairs behave consistently at each speed.
-// The window calls this from its timer; workers do not use separate threads.
+// Advance in small steps so all speed settings use the same movement rules.
+// One timer updates both workers; they do not run on separate threads.
 void Simulation::advance(double seconds) {
     if (seconds <= 0 || !isfinite(seconds)) return;
     while (seconds > 0.000001) {
@@ -169,7 +167,7 @@ void Simulation::advance(double seconds) {
     }
 }
 
-// Choose a readable status for the worker panel, including blocked return trips.
+// Return the worker status shown in the interface.
 string Simulation::status(int index) const {
     const Worker &worker = workers.at(index);
     if (!worker.busy) {
@@ -184,7 +182,7 @@ string Simulation::status(int index) const {
     return worker.location == worker.request.location ? "Repairing" : "Traveling";
 }
 
-// Show the job route or return route, including any connection already being crossed.
+// Return the worker's job or office route, including any crossing already started.
 vector<string> Simulation::displayRoute(int index) const {
     const Worker &worker = workers.at(index);
     vector<string> path;
@@ -199,14 +197,13 @@ vector<string> Simulation::displayRoute(int index) const {
     return path;
 }
 
-// Remove waiting or assigned work without counting it as a completed repair.
+// Cancel a waiting or active request without counting it as completed.
 bool Simulation::cancelRequest(int id) {
     for (int i = 0; i < static_cast<int>(workers.size()); i++) {
         Worker &worker = workers[i];
         if (worker.busy && worker.request.id == id) {
             worker.busy = false;
-            // Keep an edge already entered, so the worker does not teleport.
-            // schedule() can give this worker another job from that edge's far end.
+            // Finish any crossing already started; new work can be assigned from its far end.
             log(workerName(i) + " canceled request #" + to_string(id) + ".");
             schedule();
             return true;
@@ -219,10 +216,10 @@ bool Simulation::cancelRequest(int id) {
         schedule();
         return true;
     }
-    return false; // The ID is invalid, already canceled, or already completed.
+    return false; // No waiting or active request has this ID.
 }
 
-// Discard session data and put both workers back at Maintenance Office.
+// Clear requests, counts, and history; put both workers back at the office.
 void Simulation::reset() {
     maintenance.clear();
     workers.assign(2, Worker());

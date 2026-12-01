@@ -1,4 +1,4 @@
-// COSC 303 - Worker data and simulation function declarations.
+// Declare workers and simulation functions.
 #ifndef SIMULATION_H
 #define SIMULATION_H
 
@@ -9,20 +9,20 @@
 
 using namespace std;
 
-// Worker only stores data, so it does not need a separate implementation file.
+// Store each worker's location, job, and travel progress.
 class Worker {
 public:
-    string location = "Maintenance Office"; // Last location actually reached.
-    bool busy = false;                      // Whether a repair request is assigned.
+    string location = "Maintenance Office"; // Last location reached.
+    bool busy = false;                      // True when assigned a job.
     Request request;
-    string nextLocation;                    // Nonempty while crossing a connection.
-    double travelProgress = 0.0;            // Fraction of the current crossing completed.
+    string nextLocation;                    // Destination of the current crossing.
+    double travelProgress = 0.0;            // 0 = start, 1 = arrived.
 };
 
-// This header declares the simulation. Function bodies are in simulation.cpp.
+// Declare simulation functions; their code is in simulation.cpp.
 class Simulation {
 private:
-    // References share the graph and queue with the window instead of copying them.
+    // Use the same graph and queue as the window.
     HotelGraph &hotel;
     Maintenance &maintenance;
     vector<Worker> workers;
@@ -32,7 +32,7 @@ private:
     double elapsed = 0.0;
     const double travelSeconds = 1.8;
 
-    // Helpers used by the simulation, not called directly by interface controls.
+    // Internal helpers for routing, assigning, moving, and logging.
     void log(const string &text);
     string workerName(int index) const;
     string routingStart(const Worker &worker) const;
@@ -43,7 +43,7 @@ private:
 public:
     Simulation(HotelGraph &graph, Maintenance &queue);
 
-    // Read-only information used to update the window.
+    // Let the window read the simulation state.
     const vector<Worker> &getWorkers() const;
     const vector<string> &getEvents() const;
     int getCompleted() const;
@@ -52,7 +52,7 @@ public:
     string status(int index) const;
     vector<string> displayRoute(int index) const;
 
-    // Assign work, advance time, remove a request, or start a new session.
+    // Assign jobs, move time forward, cancel work, and reset.
     void schedule();
     void advance(double seconds);
     bool cancelRequest(int id);
