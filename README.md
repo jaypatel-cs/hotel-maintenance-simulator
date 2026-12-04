@@ -16,21 +16,29 @@ Keep these files in the same folder:
 - simulation.h and simulation.cpp: worker assignments, travel, repairs, and interruptions.
 - CMakeLists.txt: instructions for compiling the app with Qt.
 - README.md: instructions for running and using the program.
+
 How to run
 The app needs a C++17 compiler, CMake, and Qt Widgets. Qt provides the graphical
 interface. No database or special equipment is needed.
 
 On a Mac with Homebrew installed, open a terminal in the project folder and run:
+
 brew install qt cmake
+
 cmake -S . -B build -DCMAKE_PREFIX_PATH="$(brew --prefix qt)" -DCMAKE_BUILD_TYPE=Release
+
 cmake --build build
+
 open build/HotelSimulator.app
+
 If the app does not open, run this to see any error messages:
 ./build/HotelSimulator.app/Contents/MacOS/HotelSimulator
+
 On a Linux computer with Qt development packages and CMake installed:
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ./build/HotelSimulator
+
 The app needs a desktop display. A terminal-only SSH connection will not show
 the window. After changing the code, close the app and run the build command again.
 How to use it
