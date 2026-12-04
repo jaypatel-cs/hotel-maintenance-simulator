@@ -35,8 +35,11 @@ If the app does not open, run this to see any error messages:
 ./build/HotelSimulator.app/Contents/MacOS/HotelSimulator
 
 On a Linux computer with Qt development packages and CMake installed:
+
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
 cmake --build build
+
 ./build/HotelSimulator
 
 The app needs a desktop display. A terminal-only SSH connection will not show
